@@ -235,6 +235,35 @@ async function saveSource(e){
   return false;
 }
 
+const pasteButton=byId('tv-paste-url');
+pasteButton?.addEventListener('click',async()=>{
+  const input=byId('tv-url');
+  if(!input)return;
+  if(!window.isSecureContext||!navigator.clipboard?.readText){
+    alert('Clipboard access is unavailable in this browser. Please tap and hold the URL field, then choose Paste.');
+    return;
+  }
+  const originalText=pasteButton.textContent;
+  pasteButton.disabled=true;
+  pasteButton.textContent='Reading…';
+  try{
+    const clipboardText=await navigator.clipboard.readText();
+    const value=String(clipboardText||'').trim();
+    if(!value){
+      alert('Your clipboard is empty. Copy a VdoHide embed URL first.');
+      return;
+    }
+    input.value=value;
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+    input.focus();
+  }catch(error){
+    alert('Could not read the clipboard. Please allow clipboard access or tap and hold the URL field and choose Paste.');
+  }finally{
+    pasteButton.disabled=false;
+    pasteButton.textContent=originalText||'📋 Paste';
+  }
+});
 byId('tv-hoshika-search')?.addEventListener('click',searchHoshika);
 byId('tv-hoshika-query')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchHoshika();}});
 byId('tv-form')?.addEventListener('submit',saveSource);
