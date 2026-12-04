@@ -127,12 +127,14 @@ profileRoutes.on(['GET', 'POST'], '/profile', async (c) => {
       const provider = body.provider === 'google' || body.provider === 'discord' ? body.provider : null;
       if (provider === 'google') {
         session.data.oauth_redirect = `${siteUrl}/profile`;
+        session.data.oauth_connecting = true;
         const url = auth.getGoogleAuthUrl();
         await session.save(c, lifetime);
         return c.redirect(url);
       }
       if (provider === 'discord') {
         session.data.oauth_redirect = `${siteUrl}/profile`;
+        session.data.oauth_connecting = true;
         const url = auth.getDiscordAuthUrl();
         await session.save(c, lifetime);
         return c.redirect(url);
