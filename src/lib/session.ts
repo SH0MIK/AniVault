@@ -13,6 +13,7 @@ export interface SessionData {
   logged_in?: boolean;
   oauth_state?: string;
   oauth_redirect?: string;
+  oauth_connecting?: boolean;
   post_setup_redirect?: string;
   username_setup?: boolean;
   auto_created?: boolean;
