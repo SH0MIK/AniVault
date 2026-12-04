@@ -15,6 +15,17 @@ function clientIp(c: any): string {
   return c.req.header('cf-connecting-ip') ?? 'unknown';
 }
 
+// Only allow same-site return URLs after authentication.
+function safeOAuthRedirect(siteUrl: string, candidate: unknown, fallback: string): string {
+  try {
+    const base = new URL(siteUrl);
+    const target = new URL(typeof candidate === 'string' && candidate ? candidate : fallback, base);
+    return target.origin === base.origin ? target.toString() : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 async function buildAuth(c: any): Promise<{ auth: Auth; session: Session; db: Db }> {
   const db = new Db(c.env.DB);
   const lifetime = Number(c.env.SESSION_LIFETIME_SECONDS ?? 86400);
@@ -64,7 +75,9 @@ authRoutes.get('/api/auth_google_url.php', async (c) => {
   const { auth, session } = await buildAuth(c);
   const lifetime = Number(c.env.SESSION_LIFETIME_SECONDS ?? 86400);
   const redirect = c.req.query('redirect');
-  if (redirect) session.data.oauth_redirect = redirect;
+  // This is a sign-in flow, not an account-linking flow.
+  session.data.oauth_connecting = false;
+  if (redirect) session.data.oauth_redirect = safeOAuthRedirect(c.env.SITE_URL, redirect, `${c.env.SITE_URL}/`);
   const url = auth.getGoogleAuthUrl();
   await session.save(c, lifetime);
   return c.json({ url });
@@ -74,7 +87,9 @@ authRoutes.get('/api/auth_discord_url.php', async (c) => {
   const { auth, session } = await buildAuth(c);
   const lifetime = Number(c.env.SESSION_LIFETIME_SECONDS ?? 86400);
   const redirect = c.req.query('redirect');
-  if (redirect) session.data.oauth_redirect = redirect;
+  // This is a sign-in flow, not an account-linking flow.
+  session.data.oauth_connecting = false;
+  if (redirect) session.data.oauth_redirect = safeOAuthRedirect(c.env.SITE_URL, redirect, `${c.env.SITE_URL}/`);
   const url = auth.getDiscordAuthUrl();
   await session.save(c, lifetime);
   return c.json({ url });
@@ -101,10 +116,12 @@ authRoutes.get('/pages/oauth_google.php', async (c) => {
     return c.redirect(`${siteUrl}/login`);
   }
 
-  const isConnecting = auth.check();
+  // Do not infer account-linking from an existing session: a stale/already
+  // authenticated session can still be using the sign-in popup.
+  const isConnecting = session.data.oauth_connecting === true;
   const redirect = isConnecting
-    ? `${siteUrl}/profile`
-    : (session.data.oauth_redirect as string) ?? `${siteUrl}/`;
+    ? safeOAuthRedirect(siteUrl, session.data.oauth_redirect, `${siteUrl}/profile`)
+    : safeOAuthRedirect(siteUrl, session.data.oauth_redirect, `${siteUrl}/`);
   const result = await auth.loginWithGoogle(code, state);
 
   if (result.success) {
@@ -113,6 +130,8 @@ authRoutes.get('/pages/oauth_google.php', async (c) => {
     } else {
       session.data.post_setup_redirect = redirect;
     }
+    delete session.data.oauth_connecting;
+    delete session.data.oauth_redirect;
     await session.save(c, lifetime);
     return c.redirect(mobileOAuthRedirect(redirect, session.id));
   }
@@ -120,8 +139,10 @@ authRoutes.get('/pages/oauth_google.php', async (c) => {
   if (result.message !== 'Invalid OAuth state.') {
     session.setFlash('error', result.message ?? 'Google login failed.');
   }
+  delete session.data.oauth_connecting;
+  delete session.data.oauth_redirect;
   await session.save(c, lifetime);
-  return c.redirect(isConnecting ? `${siteUrl}/profile` : `${siteUrl}/login`);
+  return c.redirect(isConnecting ? redirect : `${siteUrl}/login`);
 });
 
 // ── pages/oauth_discord.php — Discord redirects back here ────────────────
@@ -139,10 +160,12 @@ authRoutes.get('/pages/oauth_discord.php', async (c) => {
     return c.redirect(`${siteUrl}/login`);
   }
 
-  const isConnecting = auth.check();
+  // Do not infer account-linking from an existing session: a stale/already
+  // authenticated session can still be using the sign-in popup.
+  const isConnecting = session.data.oauth_connecting === true;
   const redirect = isConnecting
-    ? `${siteUrl}/profile`
-    : (session.data.oauth_redirect as string) ?? `${siteUrl}/`;
+    ? safeOAuthRedirect(siteUrl, session.data.oauth_redirect, `${siteUrl}/profile`)
+    : safeOAuthRedirect(siteUrl, session.data.oauth_redirect, `${siteUrl}/`);
   const result = await auth.loginWithDiscord(code, state);
 
   if (result.success) {
@@ -151,6 +174,8 @@ authRoutes.get('/pages/oauth_discord.php', async (c) => {
     } else {
       session.data.post_setup_redirect = redirect;
     }
+    delete session.data.oauth_connecting;
+    delete session.data.oauth_redirect;
     await session.save(c, lifetime);
     return c.redirect(mobileOAuthRedirect(redirect, session.id));
   }
@@ -158,8 +183,10 @@ authRoutes.get('/pages/oauth_discord.php', async (c) => {
   if (result.message !== 'Invalid OAuth state.') {
     session.setFlash('error', result.message ?? 'Discord login failed.');
   }
+  delete session.data.oauth_connecting;
+  delete session.data.oauth_redirect;
   await session.save(c, lifetime);
-  return c.redirect(isConnecting ? `${siteUrl}/profile` : `${siteUrl}/login`);
+  return c.redirect(isConnecting ? redirect : `${siteUrl}/login`);
 });
 
 // ── MAL/AniList list-sync connect callbacks ──────────────────────────────
