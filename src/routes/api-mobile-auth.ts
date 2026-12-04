@@ -120,7 +120,7 @@ mobileAuthRoutes.post('/api/mobile/list-sync/action', async (c) => {
 
 mobileAuthRoutes.get('/api/mobile/oauth-start', async (c) => {
   const db = new Db(c.env.DB); const session = await Session.load(c, db, lifetime(c)); const auth = new Auth(db, session, c.env as any, clientIp(c));
-  const provider = c.req.query('provider'); session.data.oauth_redirect = 'anivault://oauth-callback';
+  const provider = c.req.query('provider'); session.data.oauth_connecting = false; session.data.oauth_redirect = 'anivault://oauth-callback';
   const url = provider === 'discord' ? auth.getDiscordAuthUrl() : provider === 'google' ? auth.getGoogleAuthUrl() : null;
   await session.save(c, lifetime(c)); if (!url) return c.text('Unknown provider.', 400); return c.redirect(url);
 });
