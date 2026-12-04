@@ -111,9 +111,12 @@ authRoutes.get('/pages/oauth_google.php', async (c) => {
   const error = c.req.query('error') ?? '';
 
   if (error || !code) {
+    const returnTo = safeOAuthRedirect(siteUrl, session.data.oauth_redirect, `${siteUrl}/`);
     session.setFlash('error', 'Google login was cancelled.');
+    delete session.data.oauth_connecting;
+    delete session.data.oauth_redirect;
     await session.save(c, lifetime);
-    return c.redirect(`${siteUrl}/login`);
+    return c.redirect(returnTo);
   }
 
   // Do not infer account-linking from an existing session: a stale/already
@@ -142,7 +145,9 @@ authRoutes.get('/pages/oauth_google.php', async (c) => {
   delete session.data.oauth_connecting;
   delete session.data.oauth_redirect;
   await session.save(c, lifetime);
-  return c.redirect(isConnecting ? redirect : `${siteUrl}/login`);
+  // A failed first-time Google sign-in should return to the page that opened
+  // the popup, not the removed /login page.
+  return c.redirect(redirect);
 });
 
 // ── pages/oauth_discord.php — Discord redirects back here ────────────────
@@ -155,9 +160,12 @@ authRoutes.get('/pages/oauth_discord.php', async (c) => {
   const error = c.req.query('error') ?? '';
 
   if (error || !code) {
+    const returnTo = safeOAuthRedirect(siteUrl, session.data.oauth_redirect, `${siteUrl}/`);
     session.setFlash('error', 'Discord login was cancelled.');
+    delete session.data.oauth_connecting;
+    delete session.data.oauth_redirect;
     await session.save(c, lifetime);
-    return c.redirect(`${siteUrl}/login`);
+    return c.redirect(returnTo);
   }
 
   // Do not infer account-linking from an existing session: a stale/already
