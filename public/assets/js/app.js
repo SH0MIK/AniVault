@@ -59,6 +59,26 @@ function authDiscordRedirect(e) {
     .catch(() => {});
 }
 
+/** Return to the page that opened the auth popup after a successful sign-in. */
+function redirectAfterAuth() {
+  const current = new URL(window.location.href);
+  let target;
+  try {
+    target = new URL(window.__authRedirect || current.href, current.href);
+  } catch (_) {
+    target = new URL(current.href);
+  }
+  // Never let a return URL send an authenticated user to another origin.
+  if (target.origin !== current.origin) target = new URL(current.href);
+
+  if (target.pathname === current.pathname && target.search === current.search && target.hash === current.hash) {
+    target.searchParams.set('__auth_refresh', String(Date.now()));
+    window.location.replace(target.href);
+  } else {
+    window.location.assign(target.href);
+  }
+}
+
 /** AJAX login via the auth popup */
 async function authSubmitLogin() {
   const username = document.getElementById('auth-login-username').value.trim();
@@ -81,22 +101,7 @@ async function authSubmitLogin() {
     if (data.success) {
       sucEl.textContent = 'Signed in! Redirecting…';
       sucEl.style.display = '';
-      setTimeout(() => {
-        const destination = window.__authRedirect || (window.__siteUrl + '/');
-        const target = new URL(destination, window.location.href);
-        const current = new URL(window.location.href);
-        // Refresh the server-rendered navigation after successful auth.
-        if (target.origin === current.origin &&
-            target.pathname === current.pathname &&
-            target.search === current.search &&
-            target.hash === current.hash) {
-          // Force a fresh response in case an intermediary cached guest HTML.
-          target.searchParams.set('__auth_refresh', String(Date.now()));
-          window.location.replace(target.href);
-        } else {
-          window.location.assign(target.href);
-        }
-      }, 600);
+      setTimeout(redirectAfterAuth, 600);
     } else {
       errEl.textContent = data.message || 'Invalid credentials.';
       errEl.style.display = '';
@@ -139,22 +144,7 @@ async function authSubmitSignup() {
     if (data.success) {
       sucEl.textContent = 'Account created! Welcome to AniVault 🎌 Redirecting…';
       sucEl.style.display = '';
-      setTimeout(() => {
-        const destination = window.__authRedirect || (window.__siteUrl + '/');
-        const target = new URL(destination, window.location.href);
-        const current = new URL(window.location.href);
-        // Refresh the server-rendered navigation after successful auth.
-        if (target.origin === current.origin &&
-            target.pathname === current.pathname &&
-            target.search === current.search &&
-            target.hash === current.hash) {
-          // Force a fresh response in case an intermediary cached guest HTML.
-          target.searchParams.set('__auth_refresh', String(Date.now()));
-          window.location.replace(target.href);
-        } else {
-          window.location.assign(target.href);
-        }
-      }, 800);
+      setTimeout(redirectAfterAuth, 800);
     } else {
       errEl.textContent = data.message || 'Registration failed.';
       errEl.style.display = '';
